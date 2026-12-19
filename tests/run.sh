@@ -773,4 +773,67 @@ if (
 fi
 pass "root readback evaluates the effective final mount entry"
 
+# Optional oem-aa-mod companion pairing (TouchTune 1.2.1-a)
+make_sm_fixture() {
+    mkdir -p "$FIXTURE_ROOT/jci/sm" "$FIXTURE_USB/oem-aa-mod"
+    cat > "$FIXTURE_ROOT/jci/sm/sm.conf" <<'EOF'
+<service_manager>
+    <service name="jciAAPA" path="/jci/aapa/aap_service">
+        <environ_var>EXISTING=1</environ_var>
+    </service>
+</service_manager>
+EOF
+    chmod 0644 "$FIXTURE_ROOT/jci/sm/sm.conf"
+    printf '\177ELFfake-arm-test-shim' > "$FIXTURE_USB/oem-aa-mod/libpatch-blmjciaapa.so"
+    sha256_file "$FIXTURE_USB/oem-aa-mod/libpatch-blmjciaapa.so" > "$FIXTURE_USB/oem-aa-mod/SHA256"
+}
+
+make_fixture oem_aa_lifecycle
+make_sm_fixture
+ORIG_SM_SHA=$(sha256_file "$FIXTURE_ROOT/jci/sm/sm.conf")
+ORIG_SO_SHA=$(sha256_file "$FIXTURE_USB/oem-aa-mod/libpatch-blmjciaapa.so")
+run_installer install || fail "oem-aa-mod paired install failed: $(cat "$FIXTURE_LOG")"
+assert_file_state patched "$FIXTURE_COMMON"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/data_persist/oem-aa-mod/libpatch-blmjciaapa.so")" "$ORIG_SO_SHA" "installed oem-aa-mod shim"
+grep -q 'LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "LD_PRELOAD missing from sm.conf"
+assert_eq "$(grep -c 'LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so' "$FIXTURE_ROOT/jci/sm/sm.conf")" 1 "LD_PRELOAD injected once"
+run_installer install || fail "oem-aa-mod paired repair failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(grep -c 'LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so' "$FIXTURE_ROOT/jci/sm/sm.conf")" 1 "LD_PRELOAD remained idempotent on repair"
+run_installer uninstall || fail "oem-aa-mod paired removal failed: $(cat "$FIXTURE_LOG")"
+assert_file_state stock "$FIXTURE_COMMON"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/sm/sm.conf")" "$ORIG_SM_SHA" "sm.conf restored verbatim on removal"
+[ ! -e "$FIXTURE_ROOT/data_persist/oem-aa-mod/libpatch-blmjciaapa.so" ] || fail "oem-aa-mod shim remained after removal"
+pass "optional oem-aa-mod pairing installs idempotently and removes cleanly"
+
+make_fixture oem_aa_bad_sha
+make_sm_fixture
+printf '%s\n' '0000000000000000000000000000000000000000000000000000000000000000' > "$FIXTURE_USB/oem-aa-mod/SHA256"
+if run_installer install; then fail "oem-aa-mod bad SHA-256 was accepted"; fi
+assert_file_state stock "$FIXTURE_COMMON"
+[ ! -e "$FIXTURE_ROOT/data_persist/oem-aa-mod/libpatch-blmjciaapa.so" ] || fail "bad shim was copied"
+grep -q 'oem-aa-mod SHA-256 mismatch' "$FIXTURE_LOG" || fail "bad SHA-256 was not diagnosed"
+pass "oem-aa-mod SHA-256 mismatch is refused before mutation"
+
+make_fixture oem_aa_non_elf
+make_sm_fixture
+printf 'not-an-elf-binary' > "$FIXTURE_USB/oem-aa-mod/libpatch-blmjciaapa.so"
+sha256_file "$FIXTURE_USB/oem-aa-mod/libpatch-blmjciaapa.so" > "$FIXTURE_USB/oem-aa-mod/SHA256"
+if run_installer install; then fail "non-ELF oem-aa-mod payload was accepted"; fi
+assert_file_state stock "$FIXTURE_COMMON"
+grep -q 'not a valid ELF shared library' "$FIXTURE_LOG" || fail "non-ELF refusal was not diagnosed"
+pass "non-ELF oem-aa-mod binary is refused before mutation"
+
+make_fixture oem_aa_missing_service
+make_sm_fixture
+cat > "$FIXTURE_ROOT/jci/sm/sm.conf" <<'EOF'
+<service_manager>
+    <service name="otherService" path="/jci/other"/>
+</service_manager>
+EOF
+if run_installer install; then fail "sm.conf without jciAAPA service was accepted"; fi
+assert_file_state stock "$FIXTURE_COMMON"
+[ ! -e "$FIXTURE_ROOT/nvram-writes" ] || fail "missing jciAAPA mutated NVRAM"
+grep -q 'could not safely update <service name="jciAAPA">' "$FIXTURE_LOG" || fail "missing jciAAPA was not diagnosed"
+pass "sm.conf missing jciAAPA block refuses before mutating Common.js or NVRAM"
+
 echo "1..$TEST_COUNT"

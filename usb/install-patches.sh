@@ -20,8 +20,17 @@ touchtune_cleanup() {
     if [ -n "$MZD_COMMON_STAGE" ]; then
         if mzd_remove_stage_file "$MZD_COMMON_STAGE"; then MZD_COMMON_STAGE=; else failures=1; fi
     fi
+    if [ -n "$MZD_SM_STAGE" ]; then
+        if mzd_remove_stage_file "$MZD_SM_STAGE"; then MZD_SM_STAGE=; else failures=1; fi
+    fi
+    if [ -n "$MZD_OEM_AA_STAGE" ]; then
+        if mzd_remove_stage_file "$MZD_OEM_AA_STAGE"; then MZD_OEM_AA_STAGE=; else failures=1; fi
+    fi
     if [ -n "$MZD_BACKUP_STAGE" ]; then
         if mzd_discard_backup_stage "$MZD_BACKUP_STAGE"; then MZD_BACKUP_STAGE=; else failures=1; fi
+    fi
+    if [ -n "$MZD_SM_BACKUP_STAGE" ]; then
+        if mzd_discard_sm_backup_stage "$MZD_SM_BACKUP_STAGE"; then MZD_SM_BACKUP_STAGE=; else failures=1; fi
     fi
     if [ "$TOUCHTUNE_FINALIZE_NEEDED" = 1 ]; then
         if mzd_finalize; then TOUCHTUNE_FINALIZE_NEEDED=0; else failures=1; fi

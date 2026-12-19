@@ -1,0 +1,5 @@
+{
+  "name": "TouchTune Workbench",
+  "description": "Interactive simulator, USB payload verifier, host test runner, and CMU optimization analyzer for TouchTune v1.2.1-a with optional oem-aa-mod Android Auto touch pairing on Gen 6 Mazda Connect (74.00.324 / 74.00.324A).",
+  "requestFramePermissions": []
+}

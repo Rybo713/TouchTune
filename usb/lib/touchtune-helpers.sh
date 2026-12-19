@@ -38,10 +38,28 @@ MZD_COMMON_GID=""
 MZD_PROFILE_FACTORY_BUS="enable"
 MZD_PROFILE_FACTORY_LVDS="enable"
 
+MZD_SM_CONF="${MZD_SM_CONF:-$MZD_ROOT/jci/sm/sm.conf}"
+MZD_OEM_AA_DIR="${MZD_OEM_AA_DIR:-$MZD_ROOT/data_persist/oem-aa-mod}"
+MZD_OEM_AA_TARGET="$MZD_OEM_AA_DIR/libpatch-blmjciaapa.so"
+MZD_OEM_AA_TAG="<environ_var>LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so</environ_var>"
+MZD_SM_BACKUP_DIR="$MZD_BACKUP_ROOT/sm-conf"
+MZD_SM_BACKUP_FILE="$MZD_SM_BACKUP_DIR/sm.conf"
+MZD_SM_BACKUP_META="$MZD_SM_BACKUP_DIR/metadata"
+MZD_SM_MODE=""
+MZD_SM_UID=""
+MZD_SM_GID=""
+MZD_OEM_AA_USB_PRESENT=0
+MZD_OEM_AA_USB_SO=""
+MZD_OEM_AA_USB_SHA=""
+MZD_OEM_AA_HAD_SO=0
+
 MZD_ROOT_WRITABLE=0
 MZD_WATCHDOG_DISABLED=0
 MZD_COMMON_STAGE=
 MZD_BACKUP_STAGE=
+MZD_SM_STAGE=
+MZD_SM_BACKUP_STAGE=
+MZD_OEM_AA_STAGE=
 MZD_TRANSACTION_ACTIVE=0
 
 mzd_log() { printf '%s\n' "[touchtune] $1" >&2; }
@@ -715,6 +733,271 @@ mzd_finalize() {
     fi
     sync || failures=$((failures + 1))
     [ "$failures" -eq 0 ]
+}
+
+mzd_sm_has_oem_aa() {
+    local path="${1:-$MZD_SM_CONF}"
+    mzd_require_regular_file "$path" || return 1
+    awk -v tag="$MZD_OEM_AA_TAG" '
+        /<service[^>]*name="jciAAPA"[^>]*>/ { in_aa=1; next }
+        in_aa && /<\/service>/ { in_aa=0; next }
+        in_aa && index($0, tag) > 0 { found=1 }
+        END { exit found ? 0 : 1 }
+    ' "$path"
+}
+
+mzd_record_sm_attrs() {
+    local path="$1" mode uid gid
+    mode=$(mzd_mode "$path") && uid=$(mzd_uid "$path") && gid=$(mzd_gid "$path") || return 1
+    case "$mode" in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) ;; *) return 1 ;; esac
+    case "$uid" in ''|*[!0-9]*) return 1 ;; esac
+    case "$gid" in ''|*[!0-9]*) return 1 ;; esac
+    MZD_SM_MODE=$mode
+    MZD_SM_UID=$uid
+    MZD_SM_GID=$gid
+}
+
+mzd_is_elf_binary() {
+    local path="$1" magic
+    mzd_require_regular_file "$path" || return 1
+    magic=$(od -An -tx1 -N4 "$path" 2>/dev/null | tr -d ' \t\r\n' | tr 'A-F' 'a-f') || return 1
+    [ "$magic" = "7f454c46" ]
+}
+
+# Detect and verify optional Bring-Your-Own oem-aa-mod companion binary on USB.
+# Returns: 0 = valid companion present, 1 = absent (skip), 2 = invalid/incomplete (refuse).
+mzd_oem_aa_check_usb() {
+    local usb_root="$1" dir so sha_file expected extra actual
+    dir="$usb_root/oem-aa-mod"
+    so="$dir/libpatch-blmjciaapa.so"
+    sha_file="$dir/SHA256"
+    MZD_OEM_AA_USB_PRESENT=0
+    MZD_OEM_AA_USB_SO=""
+    MZD_OEM_AA_USB_SHA=""
+
+    if [ ! -e "$so" ] && [ ! -L "$so" ] && [ ! -e "$sha_file" ] && [ ! -L "$sha_file" ]; then
+        return 1
+    fi
+    mzd_require_real_dir "$dir" || {
+        mzd_log "ERROR: oem-aa-mod path on USB is not a real directory"
+        return 2
+    }
+    mzd_require_regular_file "$so" || {
+        mzd_log "ERROR: oem-aa-mod/libpatch-blmjciaapa.so is missing or invalid"
+        return 2
+    }
+    mzd_require_regular_file "$sha_file" || {
+        mzd_log "ERROR: oem-aa-mod/SHA256 is required alongside libpatch-blmjciaapa.so"
+        return 2
+    }
+    read -r expected extra < "$sha_file" || {
+        mzd_log "ERROR: could not read oem-aa-mod/SHA256"
+        return 2
+    }
+    [ -z "$extra" ] && [ "${#expected}" -eq 64 ] || {
+        mzd_log "ERROR: oem-aa-mod/SHA256 must contain one 64-hex SHA-256 digest"
+        return 2
+    }
+    case "$expected" in *[!0-9a-fA-F]*)
+        mzd_log "ERROR: oem-aa-mod/SHA256 contains non-hex characters"
+        return 2
+    ;; esac
+    expected=$(printf '%s\n' "$expected" | tr 'A-F' 'a-f')
+    actual=$(mzd_sha256 "$so") || {
+        mzd_log "ERROR: could not hash oem-aa-mod/libpatch-blmjciaapa.so"
+        return 2
+    }
+    if [ "$actual" != "$expected" ]; then
+        mzd_log "ERROR: oem-aa-mod SHA-256 mismatch (expected=$expected actual=$actual)"
+        return 2
+    fi
+    if ! mzd_is_elf_binary "$so"; then
+        mzd_log "ERROR: oem-aa-mod/libpatch-blmjciaapa.so is not a valid ELF shared library"
+        return 2
+    fi
+    MZD_OEM_AA_USB_PRESENT=1
+    MZD_OEM_AA_USB_SO="$so"
+    MZD_OEM_AA_USB_SHA="$actual"
+    mzd_log "verified optional oem-aa-mod companion binary (sha256=$actual)"
+    return 0
+}
+
+mzd_discard_sm_backup_stage() {
+    local pending="$1"
+    [ -e "$pending" ] || [ -L "$pending" ] || return 0
+    mzd_require_real_dir "$pending" || return 1
+    chmod 0755 "$pending" 2>/dev/null || return 1
+    mzd_remove_stage_file "$pending/sm.conf" || return 1
+    mzd_remove_stage_file "$pending/metadata" || return 1
+    mzd_remove_stage_file "$pending/metadata.sha256" || return 1
+    rmdir "$pending"
+}
+
+mzd_validate_sm_backup() {
+    local dir="${1:-$MZD_SM_BACKUP_DIR}" meta format path digest bytes meta_digest meta_name meta_extra
+    meta="$dir/metadata"
+    mzd_require_real_dir "$dir" || return 1
+    mzd_require_regular_file "$dir/sm.conf" || return 1
+    mzd_require_regular_file "$meta" || return 1
+    mzd_require_regular_file "$dir/metadata.sha256" || return 1
+    read -r meta_digest meta_name meta_extra < "$dir/metadata.sha256" || return 1
+    [ "$meta_name" = metadata ] && [ -z "$meta_extra" ] || return 1
+    [ "$(mzd_sha256 "$meta")" = "$meta_digest" ] || return 1
+    format=$(mzd_meta_value format "$meta") || return 1
+    path=$(mzd_meta_value path "$meta") || return 1
+    digest=$(mzd_meta_value sha256 "$meta") || return 1
+    bytes=$(mzd_meta_value bytes "$meta") || return 1
+    [ "$format" = touchtune-sm-backup-v1 ] && [ "$path" = /jci/sm/sm.conf ] || return 1
+    [ "$(mzd_sha256 "$dir/sm.conf")" = "$digest" ] && [ "$(mzd_bytes "$dir/sm.conf")" = "$bytes" ] || return 1
+    [ "$(mzd_mode "$dir")" = 755 ] && [ "$(mzd_mode "$dir/sm.conf")" = 444 ] && [ "$(mzd_mode "$meta")" = 444 ]
+}
+
+mzd_ensure_sm_backup() {
+    local parent pending digest bytes meta_digest
+    if [ -e "$MZD_SM_BACKUP_DIR" ] || [ -L "$MZD_SM_BACKUP_DIR" ]; then
+        if ! mzd_validate_sm_backup; then
+            mzd_log "ERROR: TouchTune sm.conf backup is incomplete or corrupt"
+            return 1
+        fi
+        mzd_log "validated existing TouchTune sm.conf backup"
+        return 0
+    fi
+    parent="$MZD_BACKUP_ROOT"
+    pending="$parent/.sm-conf.pending"
+    mzd_discard_sm_backup_stage "$pending" || return 1
+    MZD_SM_BACKUP_STAGE="$pending"
+    mkdir "$pending" || return 1
+    cp -p "$MZD_SM_CONF" "$pending/sm.conf" || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+    digest=$(mzd_sha256 "$pending/sm.conf") || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+    bytes=$(mzd_bytes "$pending/sm.conf") || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+    cat > "$pending/metadata" <<EOF || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+format=touchtune-sm-backup-v1
+path=/jci/sm/sm.conf
+sha256=$digest
+bytes=$bytes
+mode=$MZD_SM_MODE
+uid=$MZD_SM_UID
+gid=$MZD_SM_GID
+EOF
+    meta_digest=$(mzd_sha256 "$pending/metadata") || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+    printf '%s  metadata\n' "$meta_digest" > "$pending/metadata.sha256" || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+    chmod 0444 "$pending/sm.conf" "$pending/metadata" "$pending/metadata.sha256" || return 1
+    mzd_fsync_file "$pending/sm.conf" && mzd_fsync_file "$pending/metadata" && mzd_fsync_file "$pending/metadata.sha256" || return 1
+    chmod 0755 "$pending" && mzd_fsync_dir "$pending" || return 1
+    if ! mzd_validate_sm_backup "$pending"; then
+        mzd_discard_sm_backup_stage "$pending" || true
+        return 1
+    fi
+    mv "$pending" "$MZD_SM_BACKUP_DIR" || { mzd_discard_sm_backup_stage "$pending" || true; return 1; }
+    MZD_SM_BACKUP_STAGE=
+    mzd_fsync_dir "$MZD_SM_BACKUP_DIR" && mzd_fsync_dir "$parent" || return 1
+    mzd_validate_sm_backup || return 1
+    mzd_log "created write-once TouchTune sm.conf backup"
+}
+
+mzd_transform_sm_conf() {
+    local source="$1" destination="$2" direction="$3"
+    case "$direction" in
+        install)
+            awk -v tag="$MZD_OEM_AA_TAG" '
+                /<service[^>]*name="jciAAPA"[^>]*>/ {
+                    count++
+                    in_aa=1
+                    has_tag=0
+                    print
+                    next
+                }
+                in_aa && index($0, tag) > 0 {
+                    has_tag=1
+                    print
+                    next
+                }
+                in_aa && /<\/service>/ {
+                    closed++
+                    if (!has_tag) {
+                        print "        " tag
+                    }
+                    in_aa=0
+                    print
+                    next
+                }
+                { print }
+                END {
+                    if (count != 1 || closed != 1) exit 42
+                }
+            ' "$source" > "$destination"
+            ;;
+        uninstall)
+            awk -v tag="$MZD_OEM_AA_TAG" '
+                /<service[^>]*name="jciAAPA"[^>]*>/ {
+                    in_aa=1
+                    print
+                    next
+                }
+                in_aa && index($0, tag) > 0 {
+                    next
+                }
+                in_aa && /<\/service>/ {
+                    in_aa=0
+                    print
+                    next
+                }
+                { print }
+            ' "$source" > "$destination"
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+mzd_stage_oem_aa_so() {
+    local candidate
+    mkdir -p "$MZD_OEM_AA_DIR" || return 1
+    candidate="$MZD_OEM_AA_DIR/.libpatch-blmjciaapa.so.touchtune.new"
+    mzd_remove_stage_file "$candidate" || return 1
+    MZD_OEM_AA_STAGE="$candidate"
+    cp "$MZD_OEM_AA_USB_SO" "$candidate" || return 1
+    chmod 0755 "$candidate" || return 1
+    [ "$(mzd_sha256 "$candidate")" = "$MZD_OEM_AA_USB_SHA" ] || return 1
+    mzd_fsync_file "$candidate" || return 1
+}
+
+mzd_publish_oem_aa_so() {
+    [ -n "$MZD_OEM_AA_STAGE" ] || return 1
+    mv -f "$MZD_OEM_AA_STAGE" "$MZD_OEM_AA_TARGET" || return 1
+    MZD_OEM_AA_STAGE=
+    mzd_fsync_dir "$MZD_OEM_AA_DIR" || return 1
+    [ "$(mzd_sha256 "$MZD_OEM_AA_TARGET")" = "$MZD_OEM_AA_USB_SHA" ] || return 1
+    mzd_log "published and verified oem-aa-mod shim at $MZD_OEM_AA_TARGET"
+}
+
+mzd_stage_sm_conf() {
+    local direction="$1" parent candidate
+    parent=$(dirname "$MZD_SM_CONF")
+    candidate="$parent/.sm.conf.touchtune.new"
+    mzd_remove_stage_file "$candidate" || return 1
+    MZD_SM_STAGE="$candidate"
+    if [ "$direction" = restore_backup ]; then
+        mzd_validate_sm_backup || return 1
+        cp "$MZD_SM_BACKUP_FILE" "$candidate" || return 1
+    else
+        mzd_transform_sm_conf "$MZD_SM_CONF" "$candidate" "$direction" || {
+            mzd_log "ERROR: could not safely update <service name=\"jciAAPA\"> in $MZD_SM_CONF"
+            return 1
+        }
+    fi
+    chmod "$MZD_SM_MODE" "$candidate" || return 1
+    chown "$MZD_SM_UID:$MZD_SM_GID" "$candidate" || return 1
+    mzd_fsync_file "$candidate" || return 1
+}
+
+mzd_publish_sm_conf() {
+    local parent
+    [ -n "$MZD_SM_STAGE" ] || return 1
+    parent=$(dirname "$MZD_SM_CONF")
+    mv -f "$MZD_SM_STAGE" "$MZD_SM_CONF" || return 1
+    MZD_SM_STAGE=
+    mzd_fsync_dir "$parent" || return 1
+    mzd_log "published updated $MZD_SM_CONF"
 }
 
 mzd_reboot() {

@@ -1,7 +1,7 @@
 # TouchTune by Miatafy
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
-[![Release: v1.2.1](https://img.shields.io/badge/release-v1.2.1-brightgreen.svg)](VERSION)
+[![Release: v1.2.1-a](https://img.shields.io/badge/release-v1.2.1--a-brightgreen.svg)](VERSION)
 
 TouchTune keeps the Mazda Connect touchscreen enabled while the car is moving.
 It is a free, open-source USB installer for **Gen 6 Mazda Connect
@@ -37,10 +37,30 @@ Keep the USB: the same stick can repair or remove TouchTune later.
 Insert the same USB again. Choose **REPAIR** to reapply TouchTune, **REMOVE** to
 restore its original file and settings, or **CANCEL** to leave things as they are.
 
-TouchTune changes only `Common.js` and the two factory speed-restriction settings.
-Its backup lives under `/data/touchtune/backups/common-js`. It does not restore
-files from other tweaks or use ScreenTune's backups. An exact TouchTune 1.1
+TouchTune changes only `Common.js` and the two factory speed-restriction settings
+by default. Its backup lives under `/data/touchtune/backups/common-js`. It does not
+restore files from other tweaks or use ScreenTune's backups. An exact TouchTune 1.1
 installation can be upgraded or removed with this USB.
+
+## Optional Android Auto touch pairing (`oem-aa-mod`, 1.2.1-a)
+
+TouchTune alone unlocks the native Mazda Connect UI and speed lockout, not
+touch events inside native Android Auto (`blmjciaapa.so` / `aap_service`).
+To pair TouchTune 1.2.1-a with [`VitaliyKurokhtin/oem-aa-mod`](https://github.com/VitaliyKurokhtin/oem-aa-mod)
+(AGPL-3.0, not bundled in this repository):
+
+1. Create an `oem-aa-mod/` folder at the root of your prepared TouchTune USB.
+2. Copy the verified ARMv7 `libpatch-blmjciaapa.so` binary from the official
+   `oem-aa-mod` release into `oem-aa-mod/libpatch-blmjciaapa.so`.
+3. Write its expected 64-character lowercase SHA-256 digest to
+   `oem-aa-mod/SHA256` (single line).
+
+When present, TouchTune verifies the ELF header and SHA-256 digest, installs the
+shim to `/data_persist/oem-aa-mod/libpatch-blmjciaapa.so`, backs up
+`/jci/sm/sm.conf` under `/data/touchtune/backups/sm-conf`, and atomically injects
+`<environ_var>LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so</environ_var>`
+inside `<service name="jciAAPA">`. Running **REMOVE** restores `sm.conf` and
+removes the shim cleanly.
 
 ## If installation stops
 

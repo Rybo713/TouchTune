@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.1-a (2026-12-19)
+
+- Add optional `oem-aa-mod` companion pairing for native Android Auto
+  touchscreen input on Gen 6 Mazda Connect `74.00.324` / `74.00.324A`.
+- When `oem-aa-mod/libpatch-blmjciaapa.so` and `oem-aa-mod/SHA256` from the
+  upstream `VitaliyKurokhtin/oem-aa-mod` release (AGPL-3.0) are placed on the
+  TouchTune USB, verify ELF header and SHA-256 before staging the shim under
+  `/data_persist/oem-aa-mod/`, back up `/jci/sm/sm.conf`, and inject
+  `<environ_var>LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so</environ_var>`
+  into `<service name="jciAAPA">` with full rollback and clean removal support.
+- No third-party prebuilt binary is bundled inside the TouchTune ZIP; without
+  `oem-aa-mod/` on the USB, behavior matches TouchTune 1.2.1.
+
 ## 1.2.1 (2026-09-22)
 
 - Keep the mode and ownership of the `Common.js` found on the CMU instead of
