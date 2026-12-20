@@ -12,6 +12,29 @@
   into `<service name="jciAAPA">` with full rollback and clean removal support.
 - No third-party prebuilt binary is bundled inside the TouchTune ZIP; without
   `oem-aa-mod/` on the USB, behavior matches TouchTune 1.2.1.
+- Add optional strictly-parsed `touchtune.conf` (`KEY=0|1`, no shell
+  execution) at the USB root to apply reversible, write-once backed up,
+  pattern-guarded tweaks across `/jci/sm/sm.conf` and optional `sm_WCP.conf`
+  (disable CD, DVD, TV, SiriusXM, Stitcher, Aha, Pandora, legacy traffic, and
+  weather/Travel Link; `FAST_BOOT`; `EARLY_CARPLAY`),
+  `/jci/gui/common/css/common.css` (fallback `framework.css`,
+  `DISABLE_UI_TRANSITIONS` reversible `0ms !important` block),
+  `/jci/gui/framework/js/framework.js` and `/jci/scripts/start_logger.sh`
+  (`DISABLE_VERBOSE_LOGS` error-only clamp),
+  `/jci/gui/apps/system/js/systemApp.js` (`SKIP_DISCLAIMER` `3500 → 100` ms,
+  `RELIABILITY_PATCHES`), `/jci/resources/{TranLogo,LoopLogo,ExitLogo}.ivf`
+  (`SKIP_BOOT_ANIM` via verified `DKIF` + `boot-anim/SHA256` replacements;
+  never deletes/zeroes factory `.ivf`),
+  `/jci/gui/common/controls/List2/js/List2Ctrl.js`
+  (`FAST_LIST_LOOP`), `/jci/nativegui/images/SafetyText_*.png` (transparent 1×1
+  PNG swap) and `/jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js`
+  (`REMOVE_CAMERA_WARNING`), `/jci/scripts/play_beep.sh` / `ButtonCtrl.js`
+  (`DISABLE_MENU_BEEPS`), and `TouchCtrl.js` (`GHOST_TOUCH_LOCK`, mutually
+  exclusive with `TOUCH_WHILE_MOVING=1`).
+- Add optional verified Bring-Your-Own companion slot `meters/meters-app` +
+  `meters/SHA256` (ELF + SHA-256 checked, installed under
+  `/data_persist/touchtune-meters/`, removed on `--restore`).
+- Add 10 automated regression tests in `tests/run.sh` (59 total tests passing).
 
 ## 1.2.1 (2026-09-22)
 

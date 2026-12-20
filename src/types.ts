@@ -1,5 +1,6 @@
 export type NavView =
   | 'overview'
+  | 'suite'
   | 'simulator'
   | 'android-auto'
   | 'performance'

@@ -37,6 +37,8 @@ export interface SimConfig {
   nvramDirPresent: boolean;
   hasBackup: boolean;
   oemAaUsb: OemAaUsbOption;
+  suiteConf: 'none' | 'recommended' | 'ghost-conflict';
+  smWcpPresent: boolean;
   fault: FaultOption;
 }
 
@@ -61,6 +63,14 @@ export interface SimSnapshot {
   guardActive: boolean;
   oemAaShimInstalled: boolean;
   smConfHasPreload: boolean;
+  smWcpPresent: boolean;
+  smWcpPatched: boolean;
+  servicesDisabled: string[];
+  cssTransitionsDisabled: boolean;
+  verboseLogsDisabled: boolean;
+  cameraAlertRemoved: boolean;
+  disclaimerMs: 3500 | 100;
+  suiteAppliedCount: number;
 }
 
 export interface SimResult {
@@ -88,6 +98,8 @@ export const SIM_PRESETS: Array<{ label: string; config: SimConfig }> = [
       nvramDirPresent: true,
       hasBackup: false,
       oemAaUsb: 'none',
+      suiteConf: 'none',
+      smWcpPresent: false,
       fault: 'none',
     },
   },
@@ -104,6 +116,26 @@ export const SIM_PRESETS: Array<{ label: string; config: SimConfig }> = [
       nvramDirPresent: true,
       hasBackup: false,
       oemAaUsb: 'verified',
+      suiteConf: 'none',
+      smWcpPresent: false,
+      fault: 'none',
+    },
+  },
+  {
+    label: 'Full performance suite',
+    config: {
+      firmware: '74.00.324A',
+      commonState: 'stock',
+      fileMode: '775',
+      fileUid: 1000,
+      fileGid: 1000,
+      busNvram: 'enable',
+      lvdsNvram: 'enable',
+      nvramDirPresent: true,
+      hasBackup: false,
+      oemAaUsb: 'verified',
+      suiteConf: 'recommended',
+      smWcpPresent: true,
       fault: 'none',
     },
   },
@@ -120,6 +152,8 @@ export const SIM_PRESETS: Array<{ label: string; config: SimConfig }> = [
       nvramDirPresent: true,
       hasBackup: false,
       oemAaUsb: 'none',
+      suiteConf: 'none',
+      smWcpPresent: false,
       fault: 'none',
     },
   },
@@ -136,6 +170,8 @@ export const SIM_PRESETS: Array<{ label: string; config: SimConfig }> = [
       nvramDirPresent: true,
       hasBackup: false,
       oemAaUsb: 'none',
+      suiteConf: 'none',
+      smWcpPresent: false,
       fault: 'none',
     },
   },
@@ -152,6 +188,8 @@ export const SIM_PRESETS: Array<{ label: string; config: SimConfig }> = [
       nvramDirPresent: true,
       hasBackup: true,
       oemAaUsb: 'none',
+      suiteConf: 'none',
+      smWcpPresent: false,
       fault: 'corrupt-backup',
     },
   },
@@ -168,6 +206,8 @@ export const SIM_PRESETS: Array<{ label: string; config: SimConfig }> = [
       nvramDirPresent: true,
       hasBackup: false,
       oemAaUsb: 'none',
+      suiteConf: 'none',
+      smWcpPresent: false,
       fault: 'corrupt-common-after-rename',
     },
   },
@@ -202,6 +242,14 @@ export function initialSnapshot(cfg: SimConfig): SimSnapshot {
     guardActive: false,
     oemAaShimInstalled: false,
     smConfHasPreload: false,
+    smWcpPresent: cfg.smWcpPresent,
+    smWcpPatched: false,
+    servicesDisabled: [],
+    cssTransitionsDisabled: false,
+    verboseLogsDisabled: false,
+    cameraAlertRemoved: false,
+    disclaimerMs: 3500,
+    suiteAppliedCount: 0,
   };
 }
 
@@ -290,6 +338,27 @@ export function simulateTouchTune(
   }
 
   if (!optimizedMode) hash(1); // redundant entry hash in touch-while-driving.sh
+
+  if (cfg.suiteConf === 'ghost-conflict') {
+    log('ERROR: GHOST_TOUCH_LOCK=1 conflicts with TOUCH_WHILE_MOVING=1; disable one in touchtune.conf');
+    log('nothing was changed');
+    return {
+      action,
+      outcome: 'refused',
+      dialogTitle: 'TouchTune',
+      dialogMessage:
+        'TouchTune could not complete the requested change.\n\nTouchTune will not restart the CMU.\nKeep the USB and review touchtune.log.',
+      logs,
+      snapshot: snap,
+      opensslSpawns,
+      exitCode: 1,
+    };
+  }
+  if (cfg.suiteConf === 'recommended') {
+    log(
+      'loaded touchtune.conf (touch=1 aa=1 fast_boot=1 early_cp=0 traffic_off=1 weather_off=1 no_css_anim=1 quiet_logs=1 disclaimer=1 cam_warn=1 beeps=0 list_loop=1 ghost_lock=0)',
+    );
+  }
 
   if (cfg.oemAaUsb === 'bad-sha') {
     hash(1);
@@ -679,8 +748,80 @@ export function simulateTouchTune(
     log('removed oem-aa-mod shim /data_persist/oem-aa-mod/libpatch-blmjciaapa.so');
   }
 
+  const disabledServiceList = [
+    'CD',
+    'DVD',
+    'TV',
+    'SiriusXM',
+    'Stitcher',
+    'Aha',
+    'Pandora',
+    'Traffic',
+    'Weather',
+  ];
+  const appliedList: string[] = [];
+
+  if (!txFailed && action === 'install' && cfg.suiteConf === 'recommended') {
+    hash(cfg.smWcpPresent ? 16 : 14);
+    snap.servicesDisabled = disabledServiceList;
+    snap.cssTransitionsDisabled = true;
+    snap.verboseLogsDisabled = true;
+    snap.cameraAlertRemoved = true;
+    snap.disclaimerMs = 100;
+    appliedList.push(
+      'sm_conf_suite',
+      'systemApp',
+      'list2',
+      'camera_warning',
+      'camera_png_SafetyText_US_English.png',
+    );
+    log('created write-once TouchTune backup for /jci/gui/apps/system/js/systemApp.js');
+    log('created write-once TouchTune backup for /jci/gui/common/controls/List2/js/List2Ctrl.js');
+    log('created write-once TouchTune backup for /jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js');
+    log('created write-once TouchTune backup for /jci/nativegui/images/SafetyText_US_English.png');
+    if (cfg.smWcpPresent) {
+      snap.smWcpPatched = true;
+      appliedList.push('sm_wcp_conf_suite');
+      log('created write-once TouchTune backup for /jci/sm/sm_WCP.conf');
+    }
+    log('created write-once TouchTune backup for /jci/gui/common/css/common.css');
+    log('created write-once TouchTune backup for /jci/gui/framework/js/framework.js');
+    log('created write-once TouchTune backup for /jci/scripts/start_logger.sh');
+    appliedList.push('ui_transitions_common_css', 'verbose_logs_framework', 'verbose_logs_script');
+    log('published updated /jci/gui/apps/system/js/systemApp.js (disclaimer 3500 -> 100 ms)');
+    log('published updated /jci/gui/common/controls/List2/js/List2Ctrl.js');
+    log('published updated /jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js');
+    log('replaced backup camera safety overlay with transparent PNG: /jci/nativegui/images/SafetyText_US_English.png');
+    if (cfg.smWcpPresent) {
+      log('published updated /jci/sm/sm_WCP.conf (disabled CD, DVD, TV, SiriusXM, Stitcher, Aha, Pandora, Traffic, Weather)');
+    }
+    log('published updated /jci/gui/common/css/common.css (CSS transitions zeroed to 0ms !important)');
+    log('published updated /jci/gui/framework/js/framework.js (logLevel="error", debugMode=false)');
+    log('published updated /jci/scripts/start_logger.sh (LOG_LEVEL=ERROR, VERBOSE=0)');
+    snap.suiteAppliedCount = appliedList.length;
+  }
+  if (!txFailed && action === 'uninstall' && cfg.suiteConf === 'recommended') {
+    snap.suiteAppliedCount = 0;
+    snap.smWcpPatched = false;
+    snap.servicesDisabled = [];
+    snap.cssTransitionsDisabled = false;
+    snap.verboseLogsDisabled = false;
+    snap.cameraAlertRemoved = false;
+    snap.disclaimerMs = 3500;
+    log('restored verified backup for /jci/gui/apps/system/js/systemApp.js');
+    log('restored verified backup for /jci/gui/common/controls/List2/js/List2Ctrl.js');
+    log('restored verified backup for /jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js');
+    log('restored verified backup for /jci/nativegui/images/SafetyText_US_English.png');
+    if (cfg.smWcpPresent) {
+      log('restored verified backup for /jci/sm/sm_WCP.conf');
+    }
+    log('restored verified backup for /jci/gui/common/css/common.css');
+    log('restored verified backup for /jci/gui/framework/js/framework.js');
+    log('restored verified backup for /jci/scripts/start_logger.sh');
+  }
+
   log(
-    `transaction complete: Common.js=${wantedCommon}, NVRAM=${wantedBus}/${wantedLvds}, oem-aa-mod=${cfg.oemAaUsb === 'verified' ? action : 'none'}`,
+    `transaction complete: Common.js=${wantedCommon}, NVRAM=${wantedBus}/${wantedLvds}, oem-aa-mod=${cfg.oemAaUsb === 'verified' ? action : 'none'}, suite_applied=${appliedList.length > 0 ? appliedList.join(',') : 'none'}, suite_skipped=none`,
   );
 
   // Finalize

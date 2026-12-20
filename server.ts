@@ -92,7 +92,28 @@ async function runPythonCheck(args: string[]): Promise<{ ok: boolean; output: st
   }
 }
 
+function ensureExecutableModes(): void {
+  const execFiles = [
+    'usb/install-patches.sh',
+    'macos-usb-eject.sh',
+    'tools/payload-manifest.sh',
+    'tests/run.sh',
+    'tools/release.py',
+  ];
+  for (const rel of execFiles) {
+    const full = path.join(ROOT_DIR, rel);
+    try {
+      if (fs.existsSync(full) && (fs.statSync(full).mode & 0o777) !== 0o755) {
+        fs.chmodSync(full, 0o755);
+      }
+    } catch {
+      // Ignore chmod failures on read-only mounts.
+    }
+  }
+}
+
 async function createServer() {
+  ensureExecutableModes();
   const app = express();
   app.use(express.json());
 
@@ -261,6 +282,105 @@ async function createServer() {
       res.send(data);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to package release ZIP' });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  app.post('/api/release/download-custom', async (req, res) => {
+    const body = req.body as { config?: unknown };
+    if (!body || typeof body !== 'object' || !body.config || typeof body.config !== 'object') {
+      res.status(400).json({ error: 'Request body must include a config object' });
+      return;
+    }
+
+    const allowedKeys: Array<[string, string]> = [
+      ['touchWhileMoving', 'TOUCH_WHILE_MOVING'],
+      ['androidAutoTouch', 'OEM_AA_MOD'],
+      ['fastBootOptimization', 'FAST_BOOT'],
+      ['wirelessCarPlayEarly', 'EARLY_CARPLAY'],
+      ['reliabilityPatches', 'RELIABILITY_PATCHES'],
+      ['disableCd', 'DISABLE_CD'],
+      ['disableDvd', 'DISABLE_DVD'],
+      ['disableTv', 'DISABLE_TV'],
+      ['disableSiriusXm', 'DISABLE_SIRIUSXM'],
+      ['disableStitcher', 'DISABLE_STITCHER'],
+      ['disableAha', 'DISABLE_AHA'],
+      ['disablePandora', 'DISABLE_PANDORA'],
+      ['disableTraffic', 'DISABLE_TRAFFIC'],
+      ['disableWeather', 'DISABLE_WEATHER'],
+      ['disableUiTransitions', 'DISABLE_UI_TRANSITIONS'],
+      ['disableVerboseLogs', 'DISABLE_VERBOSE_LOGS'],
+      ['skipStartupDisclaimer', 'SKIP_DISCLAIMER'],
+      ['skipStartupAnimation', 'SKIP_BOOT_ANIM'],
+      ['removeReverseCameraWarning', 'REMOVE_CAMERA_WARNING'],
+      ['disableMenuBeeps', 'DISABLE_MENU_BEEPS'],
+      ['fastListLoopScrolling', 'FAST_LIST_LOOP'],
+      ['ghostTouchLock', 'GHOST_TOUCH_LOCK'],
+    ];
+
+    const input = body.config as Record<string, unknown>;
+    const normalized: Record<string, 0 | 1> = {};
+    for (const [jsonKey, confKey] of allowedKeys) {
+      normalized[confKey] = input[jsonKey] === true || input[jsonKey] === 1 ? 1 : 0;
+    }
+
+    if (normalized.GHOST_TOUCH_LOCK === 1 && normalized.TOUCH_WHILE_MOVING === 1) {
+      res.status(400).json({
+        error: 'GHOST_TOUCH_LOCK cannot be enabled at the same time as TOUCH_WHILE_MOVING. Disable one and try again.',
+      });
+      return;
+    }
+
+    const version = safeReadText('VERSION').trim();
+    const confLines = [
+      `# TouchTune ${version} USB configuration`,
+      '# Strictly parsed as KEY=0|1 by install-patches.sh (no shell execution).',
+      ...Object.entries(normalized).map(([k, v]) => `${k}=${v}`),
+      '',
+    ];
+    const confText = confLines.join('\n');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'touchtune-custom-'));
+    try {
+      const zipName = `TouchTune-${version}-custom.zip`;
+      const zipPath = path.join(tmpDir, zipName);
+      const confPath = path.join(tmpDir, 'touchtune.conf');
+      fs.writeFileSync(confPath, confText, { encoding: 'utf8', mode: 0o644 });
+
+      const result = await runPythonCheck(['package', zipPath]);
+      if (!result.ok || !fs.existsSync(zipPath)) {
+        res.status(500).json({ error: result.output || 'Release packaging failed' });
+        return;
+      }
+
+      const pyAppend = [
+        'import stat, sys, zipfile',
+        'zip_path, conf_path = sys.argv[1], sys.argv[2]',
+        'with zipfile.ZipFile(zip_path, "a") as zf:',
+        '    info = zipfile.ZipInfo("touchtune.conf", (2026, 6, 18, 17, 37, 52))',
+        '    info.compress_type = zipfile.ZIP_STORED',
+        '    info.create_system = 3',
+        '    info.external_attr = (stat.S_IFREG | 0o644) << 16',
+        '    with open(conf_path, "rb") as fh:',
+        '        zf.writestr(info, fh.read())',
+      ].join('\n');
+      await execFileAsync('python3', ['-c', pyAppend, zipPath, confPath], {
+        cwd: ROOT_DIR,
+        timeout: 15000,
+      });
+
+      const data = fs.readFileSync(zipPath);
+      const digest = sha256Buffer(data);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
+      res.setHeader('X-TouchTune-SHA256', digest);
+      res.setHeader('X-TouchTune-Conf-SHA256', sha256Buffer(Buffer.from(confText, 'utf8')));
+      res.send(data);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to build configured ZIP',
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

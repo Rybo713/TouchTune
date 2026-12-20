@@ -8,10 +8,12 @@ import {
   Menu,
   MonitorSmartphone,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   X,
 } from 'lucide-react';
 import { OverviewView } from './components/OverviewView';
+import { SuiteConfiguratorView } from './components/SuiteConfiguratorView';
 import { SimulatorView } from './components/SimulatorView';
 import { AndroidAutoView } from './components/AndroidAutoView';
 import { PerformanceView } from './components/PerformanceView';
@@ -23,6 +25,7 @@ import { DocItem, NavView, OptimizationMetrics, PayloadResponse } from './types'
 
 const NAV_ITEMS: Array<{ id: NavView; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'suite', label: 'Feature Suite', icon: SlidersHorizontal },
   { id: 'simulator', label: 'CMU Simulator', icon: MonitorSmartphone },
   { id: 'android-auto', label: 'Android Auto', icon: Smartphone },
   { id: 'performance', label: 'CMU Optimization', icon: Gauge },
@@ -241,6 +244,7 @@ export default function App() {
               downloading={downloading}
             />
           )}
+          {view === 'suite' && <SuiteConfiguratorView />}
           {view === 'simulator' && <SimulatorView />}
           {view === 'android-auto' && <AndroidAutoView />}
           {view === 'performance' && <PerformanceView metrics={metrics} />}

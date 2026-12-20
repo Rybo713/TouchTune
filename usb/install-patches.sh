@@ -32,6 +32,28 @@ touchtune_cleanup() {
     if [ -n "$MZD_SM_BACKUP_STAGE" ]; then
         if mzd_discard_sm_backup_stage "$MZD_SM_BACKUP_STAGE"; then MZD_SM_BACKUP_STAGE=; else failures=1; fi
     fi
+    for _tt_stage in "${MZD_SM_WCP_STAGE:-}" "${MZD_SYSAPP_STAGE:-}" "${MZD_LIST2_STAGE:-}" "${MZD_CAM_DICT_STAGE:-}" "${MZD_CAM_PNG_STAGE:-}" "${MZD_BEEP_STAGE:-}" "${MZD_TOUCH_STAGE:-}" "${MZD_GUI_CSS_STAGE:-}" "${MZD_FRAMEWORK_LOG_STAGE:-}" "${MZD_LOG_SCRIPT_STAGE:-}" "${MZD_METERS_STAGE:-}" "${MZD_BOOT_ANIM_STAGE:-}"; do
+        if [ -n "$_tt_stage" ]; then
+            mzd_remove_stage_file "$_tt_stage" || failures=1
+        fi
+    done
+    MZD_SM_WCP_STAGE=
+    MZD_SYSAPP_STAGE=
+    MZD_LIST2_STAGE=
+    MZD_CAM_DICT_STAGE=
+    MZD_CAM_PNG_STAGE=
+    MZD_BEEP_STAGE=
+    MZD_TOUCH_STAGE=
+    MZD_GUI_CSS_STAGE=
+    MZD_FRAMEWORK_LOG_STAGE=
+    MZD_LOG_SCRIPT_STAGE=
+    MZD_METERS_STAGE=
+    MZD_BOOT_ANIM_STAGE=
+    if [ -n "${MZD_SUITE_BACKUP_STAGE:-}" ]; then
+        _tt_bp_dir=${MZD_SUITE_BACKUP_STAGE%%:*}
+        _tt_bp_file=${MZD_SUITE_BACKUP_STAGE#*:}
+        if mzd_discard_file_backup_stage "$_tt_bp_dir" "$_tt_bp_file"; then MZD_SUITE_BACKUP_STAGE=; else failures=1; fi
+    fi
     if [ "$TOUCHTUNE_FINALIZE_NEEDED" = 1 ]; then
         if mzd_finalize; then TOUCHTUNE_FINALIZE_NEEDED=0; else failures=1; fi
     fi

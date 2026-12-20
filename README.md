@@ -62,6 +62,35 @@ shim to `/data_persist/oem-aa-mod/libpatch-blmjciaapa.so`, backs up
 inside `<service name="jciAAPA">`. Running **REMOVE** restores `sm.conf` and
 removes the shim cleanly.
 
+## Optional feature suite (`touchtune.conf`, 1.2.1-a)
+
+Place an optional `touchtune.conf` file at the root of the USB (or download a
+configured ZIP directly from the TouchTune Workbench) using plain `KEY=0|1`
+flags. The installer strictly parses allowed keys without executing shell code,
+takes write-once verified backups before editing any target file, skips cleanly
+with a diagnostic log line if a target file or pattern differs on your unit, and
+restores every modified file verbatim on **REMOVE** (`--restore`).
+
+Supported flags:
+
+- `TOUCH_WHILE_MOVING=0|1` (hash-locked `Common.js` + BCM/LVDS NVRAM)
+- `OEM_AA_MOD=0|1` (optional `oem-aa-mod/` companion pairing)
+- `FAST_BOOT=0|1`, `EARLY_CARPLAY=0|1`, `RELIABILITY_PATCHES=0|1`
+- `DISABLE_UI_TRANSITIONS=0|1` (`common.css` / fallback `framework.css`: reversible `0ms !important` transition/animation block including Opera `-o-`/`-webkit-` prefixes)
+- `DISABLE_VERBOSE_LOGS=0|1` (`framework.js` `logLevel`/`debugMode` clamp + `start_logger.sh` `LOG_LEVEL=ERROR` / `VERBOSE=0`; keeps APIs and `touchtune.log` intact)
+- `DISABLE_CD`, `DISABLE_DVD`, `DISABLE_TV`, `DISABLE_SIRIUSXM`,
+  `DISABLE_STITCHER`, `DISABLE_AHA`, `DISABLE_PANDORA`, `DISABLE_TRAFFIC`,
+  `DISABLE_WEATHER` (`=0|1`, reversible `sm.conf` and optional `sm_WCP.conf` comment wrappers)
+- `SKIP_DISCLAIMER=0|1` (`systemApp.js`: `this._disclaimerTime.remaining = 3500 → 100` ms)
+- `SKIP_BOOT_ANIM=0|1` (`/jci/resources/{TranLogo,LoopLogo,ExitLogo}.ivf` via verified `boot-anim/` + `boot-anim/SHA256` on USB; refuses to delete/zero factory `.ivf` files)
+- `REMOVE_CAMERA_WARNING=0|1` (`/jci/nativegui/images/SafetyText_*.png` transparent 1×1 PNG swap + `backupparkingAppDict_en_US.js`; originals backed up and restored verbatim on `--restore`)
+- `DISABLE_MENU_BEEPS=0|1` (`play_beep.sh`, fallback `ButtonCtrl.js`; safety chimes untouched)
+- `FAST_LIST_LOOP=0|1` (`List2Ctrl.js`)
+- `GHOST_TOUCH_LOCK=0|1` (`TouchCtrl.js`; mutually exclusive with `TOUCH_WHILE_MOVING=1`)
+
+An optional Bring-Your-Own ARMv7 `meters/meters-app` binary + `meters/SHA256`
+on the USB is also supported via the same ELF + SHA-256 verification pattern.
+
 ## If installation stops
 
 Read the on-screen message and keep `touchtune.log` from the USB. A damaged

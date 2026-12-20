@@ -836,4 +836,381 @@ assert_file_state stock "$FIXTURE_COMMON"
 grep -q 'could not safely update <service name="jciAAPA">' "$FIXTURE_LOG" || fail "missing jciAAPA was not diagnosed"
 pass "sm.conf missing jciAAPA block refuses before mutating Common.js or NVRAM"
 
+# ScreenTune-inspired config-driven suite tweaks (touchtune.conf)
+make_suite_fixture() {
+    mkdir -p "$FIXTURE_ROOT/jci/sm" \
+        "$FIXTURE_ROOT/jci/gui/apps/system/js" \
+        "$FIXTURE_ROOT/jci/gui/common/controls/List2/js" \
+        "$FIXTURE_ROOT/jci/gui/apps/backupparking/js" \
+        "$FIXTURE_ROOT/jci/gui/common/controls/Button/js" \
+        "$FIXTURE_ROOT/jci/gui/common/controls/Touch/js" \
+        "$FIXTURE_ROOT/jci/scripts"
+    cat > "$FIXTURE_ROOT/jci/sm/sm.conf" <<'EOF'
+<service_manager>
+    <service name="jciAAPA" path="/jci/aapa/aap_service">
+        <environ_var>EXISTING=1</environ_var>
+    </service>
+    <service name="jciCD" path="/jci/cd/cd_service">
+        <environ_var>CD=1</environ_var>
+    </service>
+    <service name="jciDVD" path="/jci/dvd/dvd_service"/>
+    <service name="jciTV" path="/jci/tv/tv_service"/>
+    <service name="jciSXM" path="/jci/sxm/sxm_service"/>
+    <service name="jciStitcher" path="/jci/stitcher/stitcher_service"/>
+    <service name="jciAha" path="/jci/aha/aha_service"/>
+    <service name="jciPandora" path="/jci/pandora/pandora_service"/>
+    <service name="jciTelemetry" path="/jci/tel/tel_service"/>
+    <service name="jciCarPlay" path="/jci/cp/cp_service"/>
+</service_manager>
+EOF
+    cat > "$FIXTURE_ROOT/jci/gui/apps/system/js/systemApp.js" <<'EOF'
+systemApp.prototype._showDisclaimer = function () {
+    this._disclaimerTime.remaining = 3500;
+    this._restartDelay = 3000;
+};
+EOF
+    mkdir -p "$FIXTURE_ROOT/jci/resources"
+    printf 'DKIFstock-tran-ivf' > "$FIXTURE_ROOT/jci/resources/TranLogo.ivf"
+    printf 'DKIFstock-loop-ivf' > "$FIXTURE_ROOT/jci/resources/LoopLogo.ivf"
+    printf 'DKIFstock-exit-ivf' > "$FIXTURE_ROOT/jci/resources/ExitLogo.ivf"
+    chmod 0644 "$FIXTURE_ROOT/jci/resources/"*.ivf
+    cat > "$FIXTURE_ROOT/jci/gui/common/controls/List2/js/List2Ctrl.js" <<'EOF'
+var listCfg = {
+    loop : false,
+    longPressDelay : 600
+};
+EOF
+    cat > "$FIXTURE_ROOT/jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js" <<'EOF'
+var Localization_backupparkingAppDict_en_US = {
+    "CheckSafetyMsg" : "Please Check Surroundings For Safety",
+    "OtherMsg" : "OK"
+};
+EOF
+    mkdir -p "$FIXTURE_ROOT/jci/nativegui/images"
+    printf '\211PNG\015\012\032\012stock-us-safety-banner' > "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png"
+    printf '\211PNG\015\012\032\012stock-uk-safety-banner' > "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_UK_English.png"
+    chmod 0644 "$FIXTURE_ROOT/jci/nativegui/images/"SafetyText_*.png
+    cat > "$FIXTURE_ROOT/jci/scripts/play_beep.sh" <<'EOF'
+#!/bin/sh
+echo beep
+EOF
+    chmod 0755 "$FIXTURE_ROOT/jci/scripts/play_beep.sh"
+    cat > "$FIXTURE_ROOT/jci/gui/common/controls/Button/js/ButtonCtrl.js" <<'EOF'
+var btnCfg = {
+    beep : true
+};
+EOF
+    cat > "$FIXTURE_ROOT/jci/gui/common/controls/Touch/js/TouchCtrl.js" <<'EOF'
+TouchCtrl.prototype._init = function () {
+    this._touchEnabled = true;
+};
+EOF
+    cat > "$FIXTURE_ROOT/jci/sm/sm_WCP.conf" <<'EOF'
+<service_manager>
+    <service name="jciCD" path="/jci/cd/cd_service"/>
+    <service name="jciTraffic" path="/jci/traffic/traffic_service"/>
+    <service name="jciWeather" path="/jci/weather/weather_service"/>
+    <service name="jciCarPlay" path="/jci/cp/cp_service"/>
+</service_manager>
+EOF
+    mkdir -p "$FIXTURE_ROOT/jci/gui/common/css" "$FIXTURE_ROOT/jci/gui/framework/js"
+    cat > "$FIXTURE_ROOT/jci/gui/common/css/common.css" <<'EOF'
+body { color: #fff; transition: opacity 250ms ease; }
+EOF
+    cat > "$FIXTURE_ROOT/jci/gui/framework/js/framework.js" <<'EOF'
+var frameworkCfg = {
+    logLevel : "debug",
+    debugMode : true
+};
+EOF
+    cat > "$FIXTURE_ROOT/jci/scripts/start_logger.sh" <<'EOF'
+#!/bin/sh
+export LOG_LEVEL=DEBUG
+VERBOSE=1
+EOF
+    chmod 0755 "$FIXTURE_ROOT/jci/scripts/start_logger.sh"
+    chmod 0644 "$FIXTURE_ROOT/jci/sm/sm.conf" \
+        "$FIXTURE_ROOT/jci/sm/sm_WCP.conf" \
+        "$FIXTURE_ROOT/jci/gui/common/css/common.css" \
+        "$FIXTURE_ROOT/jci/gui/framework/js/framework.js" \
+        "$FIXTURE_ROOT/jci/gui/apps/system/js/systemApp.js" \
+        "$FIXTURE_ROOT/jci/gui/common/controls/List2/js/List2Ctrl.js" \
+        "$FIXTURE_ROOT/jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js" \
+        "$FIXTURE_ROOT/jci/gui/common/controls/Button/js/ButtonCtrl.js" \
+        "$FIXTURE_ROOT/jci/gui/common/controls/Touch/js/TouchCtrl.js"
+}
+
+make_fixture suite_full_lifecycle
+make_suite_fixture
+make_sm_fixture
+cat > "$FIXTURE_ROOT/jci/sm/sm.conf" <<'EOF'
+<service_manager>
+    <service name="jciAAPA" path="/jci/aapa/aap_service">
+        <environ_var>EXISTING=1</environ_var>
+    </service>
+    <service name="jciCD" path="/jci/cd/cd_service">
+        <environ_var>CD=1</environ_var>
+    </service>
+    <service name="jciDVD" path="/jci/dvd/dvd_service"/>
+    <service name="jciTV" path="/jci/tv/tv_service"/>
+    <service name="jciSXM" path="/jci/sxm/sxm_service"/>
+    <service name="jciStitcher" path="/jci/stitcher/stitcher_service"/>
+    <service name="jciAha" path="/jci/aha/aha_service"/>
+    <service name="jciPandora" path="/jci/pandora/pandora_service"/>
+    <service name="jciTraffic" path="/jci/traffic/traffic_service"/>
+    <service name="jciWeather" path="/jci/weather/weather_service"/>
+    <service name="jciTelemetry" path="/jci/tel/tel_service"/>
+    <service name="jciCarPlay" path="/jci/cp/cp_service"/>
+</service_manager>
+EOF
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+# Safe config-driven profile
+TOUCH_WHILE_MOVING=1
+OEM_AA_MOD=1
+FAST_BOOT=1
+EARLY_CARPLAY=1
+RELIABILITY_PATCHES=1
+DISABLE_CD=1
+DISABLE_DVD=1
+DISABLE_TV=1
+DISABLE_SIRIUSXM=1
+DISABLE_STITCHER=1
+DISABLE_AHA=1
+DISABLE_PANDORA=1
+DISABLE_TRAFFIC=1
+DISABLE_WEATHER=1
+DISABLE_UI_TRANSITIONS=1
+DISABLE_VERBOSE_LOGS=1
+SKIP_DISCLAIMER=1
+SKIP_BOOT_ANIM=1
+REMOVE_CAMERA_WARNING=1
+DISABLE_MENU_BEEPS=1
+FAST_LIST_LOOP=1
+GHOST_TOUCH_LOCK=0
+$(touch "$FIXTURE_ROOT/pwned")=1
+EOF
+ORIG_SM_SHA=$(sha256_file "$FIXTURE_ROOT/jci/sm/sm.conf")
+ORIG_SM_WCP_SHA=$(sha256_file "$FIXTURE_ROOT/jci/sm/sm_WCP.conf")
+ORIG_CSS_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/common/css/common.css")
+ORIG_FW_JS_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/framework/js/framework.js")
+ORIG_LOG_SH_SHA=$(sha256_file "$FIXTURE_ROOT/jci/scripts/start_logger.sh")
+ORIG_SYSAPP_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/apps/system/js/systemApp.js")
+ORIG_LIST2_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/common/controls/List2/js/List2Ctrl.js")
+ORIG_CAM_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js")
+ORIG_CAM_PNG_US_SHA=$(sha256_file "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png")
+ORIG_CAM_PNG_UK_SHA=$(sha256_file "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_UK_English.png")
+ORIG_BEEP_SHA=$(sha256_file "$FIXTURE_ROOT/jci/scripts/play_beep.sh")
+ORIG_TRAN_SHA=$(sha256_file "$FIXTURE_ROOT/jci/resources/TranLogo.ivf")
+ORIG_LOOP_SHA=$(sha256_file "$FIXTURE_ROOT/jci/resources/LoopLogo.ivf")
+ORIG_EXIT_SHA=$(sha256_file "$FIXTURE_ROOT/jci/resources/ExitLogo.ivf")
+
+mkdir -p "$FIXTURE_USB/boot-anim"
+printf 'DKIFfast-tran-ivf' > "$FIXTURE_USB/boot-anim/TranLogo.ivf"
+printf 'DKIFfast-loop-ivf' > "$FIXTURE_USB/boot-anim/LoopLogo.ivf"
+printf 'DKIFfast-exit-ivf' > "$FIXTURE_USB/boot-anim/ExitLogo.ivf"
+NEW_TRAN_SHA=$(sha256_file "$FIXTURE_USB/boot-anim/TranLogo.ivf")
+{
+    printf '%s  TranLogo.ivf\n' "$NEW_TRAN_SHA"
+    printf '%s  LoopLogo.ivf\n' "$(sha256_file "$FIXTURE_USB/boot-anim/LoopLogo.ivf")"
+    printf '%s  ExitLogo.ivf\n' "$(sha256_file "$FIXTURE_USB/boot-anim/ExitLogo.ivf")"
+} > "$FIXTURE_USB/boot-anim/SHA256"
+
+run_installer install || fail "suite install failed: $(cat "$FIXTURE_LOG")"
+[ ! -e "$FIXTURE_ROOT/pwned" ] || fail "touchtune.conf executed shell command"
+assert_file_state patched "$FIXTURE_COMMON"
+grep -q 'LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "oem-aa-mod missing after suite install"
+grep -q 'TOUCHTUNE_DISABLED_BLOCK CD' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "CD service not disabled"
+grep -q 'TOUCHTUNE_DISABLED_BLOCK PANDORA' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "Pandora service not disabled"
+grep -q 'TOUCHTUNE_DISABLED_BLOCK TRAFFIC' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "Traffic service not disabled"
+grep -q 'TOUCHTUNE_DISABLED_BLOCK WEATHER' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "Weather service not disabled"
+grep -q 'TOUCHTUNE_DISABLED_BLOCK TRAFFIC' "$FIXTURE_ROOT/jci/sm/sm_WCP.conf" || fail "Traffic service not disabled in sm_WCP.conf"
+grep -q 'TOUCHTUNE_DISABLED_BLOCK WEATHER' "$FIXTURE_ROOT/jci/sm/sm_WCP.conf" || fail "Weather service not disabled in sm_WCP.conf"
+grep -q 'TOUCHTUNE_NO_TRANSITIONS_START' "$FIXTURE_ROOT/jci/gui/common/css/common.css" || fail "CSS transitions not disabled"
+grep -q 'transition-duration: 0ms !important;' "$FIXTURE_ROOT/jci/gui/common/css/common.css" || fail "0ms CSS duration rule missing"
+grep -q 'logLevel : "error" /\* TOUCHTUNE_QUIET_LOGS \*/' "$FIXTURE_ROOT/jci/gui/framework/js/framework.js" || fail "framework.js logLevel not clamped"
+grep -q 'debugMode : false /\* TOUCHTUNE_QUIET_LOGS \*/' "$FIXTURE_ROOT/jci/gui/framework/js/framework.js" || fail "framework.js debugMode not disabled"
+grep -q 'LOG_LEVEL=ERROR # TOUCHTUNE_QUIET_LOGS' "$FIXTURE_ROOT/jci/scripts/start_logger.sh" || fail "start_logger.sh LOG_LEVEL not clamped"
+grep -q 'VERBOSE=0 # TOUCHTUNE_QUIET_LOGS' "$FIXTURE_ROOT/jci/scripts/start_logger.sh" || fail "start_logger.sh VERBOSE not clamped"
+grep -q 'priority="low" name="jciTelemetry"' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "FAST_BOOT priority missing"
+grep -q 'priority="high" name="jciCarPlay"' "$FIXTURE_ROOT/jci/sm/sm.conf" || fail "EARLY_CARPLAY priority missing"
+grep -q '100 /\* TOUCHTUNE_DISCLAIMER \*/;' "$FIXTURE_ROOT/jci/gui/apps/system/js/systemApp.js" || fail "disclaimer timer not patched"
+grep -q '= 500; /\* TOUCHTUNE_RELIABILITY \*/' "$FIXTURE_ROOT/jci/gui/apps/system/js/systemApp.js" || fail "reliability delay not patched"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/resources/TranLogo.ivf")" "$NEW_TRAN_SHA" "TranLogo.ivf replacement"
+grep -q 'loop : true /\* TOUCHTUNE_LIST_LOOP \*/' "$FIXTURE_ROOT/jci/gui/common/controls/List2/js/List2Ctrl.js" || fail "List2 loop not enabled"
+grep -q 'longPressDelay : 250 /\* TOUCHTUNE_LIST_LOOP \*/' "$FIXTURE_ROOT/jci/gui/common/controls/List2/js/List2Ctrl.js" || fail "List2 scroll delay not shortened"
+grep -q '"CheckSafetyMsg" : ""' "$FIXTURE_ROOT/jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js" || fail "camera warning text not removed"
+python3 - "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png" "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_UK_English.png" <<'PY' || fail "transparent camera SafetyText PNG failed validation"
+import struct, sys, zlib
+for path in sys.argv[1:]:
+    data = open(path, 'rb').read()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', f'bad sig {path}'
+    pos, chunks = 8, {}
+    while pos < len(data):
+        length = struct.unpack('>I', data[pos:pos+4])[0]
+        tag = data[pos+4:pos+8]
+        body = data[pos+8:pos+8+length]
+        crc = struct.unpack('>I', data[pos+8+length:pos+12+length])[0]
+        assert (zlib.crc32(tag + body) & 0xffffffff) == crc, f'bad crc {tag} in {path}'
+        chunks[tag] = body
+        pos += 12 + length
+    w, h, bd, ct, comp, flt, il = struct.unpack('>IIBBBBB', chunks[b'IHDR'])
+    assert (w, h, bd, ct) == (1, 1, 8, 6), f'bad IHDR {path}'
+    assert zlib.decompress(chunks[b'IDAT']) == b'\x00\x00\x00\x00\x00', f'not transparent {path}'
+    assert b'IEND' in chunks, f'missing IEND {path}'
+PY
+grep -q 'exit 0 # TOUCHTUNE_NO_BEEPS' "$FIXTURE_ROOT/jci/scripts/play_beep.sh" || fail "menu beeps script not muted"
+
+# Repair must stay idempotent (single LD_PRELOAD, single wrapper markers, unchanged backups).
+run_installer install || fail "suite repair failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(grep -c 'LD_PRELOAD=/data_persist/oem-aa-mod/libpatch-blmjciaapa.so' "$FIXTURE_ROOT/jci/sm/sm.conf")" 1 "repair duplicated LD_PRELOAD"
+assert_eq "$(grep -c 'TOUCHTUNE_DISABLED_BLOCK CD' "$FIXTURE_ROOT/jci/sm/sm.conf")" 1 "repair duplicated CD disable marker"
+assert_eq "$(grep -c 'TOUCHTUNE_NO_TRANSITIONS_START' "$FIXTURE_ROOT/jci/gui/common/css/common.css")" 1 "repair duplicated CSS transition block"
+assert_eq "$(grep -c 'exit 0 # TOUCHTUNE_NO_BEEPS' "$FIXTURE_ROOT/jci/scripts/play_beep.sh")" 1 "repair duplicated beep exit"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/data/touchtune/backups/cam-safety-SafetyText_US_English.png/SafetyText_US_English.png")" "$ORIG_CAM_PNG_US_SHA" "repair mutated SafetyText US backup"
+
+# Uninstall must restore every single modified file verbatim from its verified backup.
+run_installer uninstall || fail "suite uninstall failed: $(cat "$FIXTURE_LOG")"
+assert_file_state stock "$FIXTURE_COMMON"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/sm/sm.conf")" "$ORIG_SM_SHA" "sm.conf not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/sm/sm_WCP.conf")" "$ORIG_SM_WCP_SHA" "sm_WCP.conf not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/common/css/common.css")" "$ORIG_CSS_SHA" "common.css not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/framework/js/framework.js")" "$ORIG_FW_JS_SHA" "framework.js not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/scripts/start_logger.sh")" "$ORIG_LOG_SH_SHA" "start_logger.sh not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/apps/system/js/systemApp.js")" "$ORIG_SYSAPP_SHA" "systemApp.js not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/common/controls/List2/js/List2Ctrl.js")" "$ORIG_LIST2_SHA" "List2Ctrl.js not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/apps/backupparking/js/backupparkingAppDict_en_US.js")" "$ORIG_CAM_SHA" "backupparking dict not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png")" "$ORIG_CAM_PNG_US_SHA" "SafetyText_US_English.png not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_UK_English.png")" "$ORIG_CAM_PNG_UK_SHA" "SafetyText_UK_English.png not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/scripts/play_beep.sh")" "$ORIG_BEEP_SHA" "play_beep.sh not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/resources/TranLogo.ivf")" "$ORIG_TRAN_SHA" "TranLogo.ivf not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/resources/LoopLogo.ivf")" "$ORIG_LOOP_SHA" "LoopLogo.ivf not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/resources/ExitLogo.ivf")" "$ORIG_EXIT_SHA" "ExitLogo.ivf not restored verbatim"
+pass "touchtune.conf suite tweaks install idempotently, ignore unsafe lines, and restore verbatim"
+
+make_fixture suite_ghost_conflict
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+GHOST_TOUCH_LOCK=1
+EOF
+if run_installer install; then fail "conflicting GHOST_TOUCH_LOCK and TOUCH_WHILE_MOVING was accepted"; fi
+assert_file_state stock "$FIXTURE_COMMON"
+grep -q 'GHOST_TOUCH_LOCK=1 conflicts with TOUCH_WHILE_MOVING=1' "$FIXTURE_LOG" || fail "ghost-touch conflict not diagnosed"
+pass "GHOST_TOUCH_LOCK=1 conflicts cleanly with TOUCH_WHILE_MOVING=1 before mutation"
+
+make_fixture suite_ghost_and_button_fallback
+make_suite_fixture
+rm "$FIXTURE_ROOT/jci/scripts/play_beep.sh"
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=0
+OEM_AA_MOD=0
+DISABLE_MENU_BEEPS=1
+GHOST_TOUCH_LOCK=1
+EOF
+ORIG_BTN_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/common/controls/Button/js/ButtonCtrl.js")
+ORIG_TCH_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/common/controls/Touch/js/TouchCtrl.js")
+run_installer install || fail "ghost-touch + ButtonCtrl install failed: $(cat "$FIXTURE_LOG")"
+assert_file_state stock "$FIXTURE_COMMON"
+grep -q 'beep : false /\* TOUCHTUNE_NO_BEEPS \*/' "$FIXTURE_ROOT/jci/gui/common/controls/Button/js/ButtonCtrl.js" || fail "ButtonCtrl beep fallback failed"
+grep -q 'this._touchEnabled = false; /\* TOUCHTUNE_GHOST_LOCK \*/' "$FIXTURE_ROOT/jci/gui/common/controls/Touch/js/TouchCtrl.js" || fail "TouchCtrl ghost-touch lock failed"
+run_installer uninstall || fail "ghost-touch + ButtonCtrl uninstall failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/common/controls/Button/js/ButtonCtrl.js")" "$ORIG_BTN_SHA" "ButtonCtrl not restored verbatim"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/common/controls/Touch/js/TouchCtrl.js")" "$ORIG_TCH_SHA" "TouchCtrl not restored verbatim"
+pass "ghost-touch lock and ButtonCtrl beep fallback apply with Common.js stock and restore verbatim"
+
+make_fixture suite_fail_soft_missing
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+SKIP_DISCLAIMER=1
+REMOVE_CAMERA_WARNING=1
+FAST_LIST_LOOP=1
+DISABLE_MENU_BEEPS=1
+EOF
+run_installer install || fail "suite fail-soft skip failed: $(cat "$FIXTURE_LOG")"
+assert_file_state patched "$FIXTURE_COMMON"
+grep -q 'systemApp_missing' "$FIXTURE_LOG" || fail "missing systemApp skip not logged"
+grep -q 'list2_missing' "$FIXTURE_LOG" || fail "missing List2 skip not logged"
+grep -q 'camera_warning_missing' "$FIXTURE_LOG" || fail "missing backupparking skip not logged"
+pass "suite tweaks fail soft with diagnostic logs when firmware files are absent"
+
+make_fixture suite_meters_companion
+mkdir -p "$FIXTURE_USB/meters"
+printf '\177ELFfake-meters-armv7' > "$FIXTURE_USB/meters/meters-app"
+ORIG_METERS_SHA=$(sha256_file "$FIXTURE_USB/meters/meters-app")
+printf '%s\n' "$ORIG_METERS_SHA" > "$FIXTURE_USB/meters/SHA256"
+run_installer install || fail "meters companion install failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/data_persist/touchtune-meters/meters-app")" "$ORIG_METERS_SHA" "installed meters-app digest"
+run_installer uninstall || fail "meters companion uninstall failed: $(cat "$FIXTURE_LOG")"
+[ ! -e "$FIXTURE_ROOT/data_persist/touchtune-meters/meters-app" ] || fail "meters-app remained after uninstall"
+pass "optional verified meters-app companion installs and removes cleanly"
+
+make_fixture suite_boot_anim_no_ivf
+make_suite_fixture
+ORIG_TRAN_SHA=$(sha256_file "$FIXTURE_ROOT/jci/resources/TranLogo.ivf")
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+SKIP_BOOT_ANIM=1
+EOF
+run_installer install || fail "SKIP_BOOT_ANIM without boot-anim/ failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/resources/TranLogo.ivf")" "$ORIG_TRAN_SHA" "live TranLogo.ivf was modified without replacement"
+grep -q 'boot_anim_no_ivf' "$FIXTURE_LOG" || fail "missing boot-anim skip was not logged"
+pass "SKIP_BOOT_ANIM=1 refuses to delete or zero factory .ivf files when boot-anim/ is absent"
+
+make_fixture suite_boot_anim_bad_header
+make_suite_fixture
+mkdir -p "$FIXTURE_USB/boot-anim"
+printf 'NOT-AN-IVF-FILE' > "$FIXTURE_USB/boot-anim/TranLogo.ivf"
+printf '%s  TranLogo.ivf\n' "$(sha256_file "$FIXTURE_USB/boot-anim/TranLogo.ivf")" > "$FIXTURE_USB/boot-anim/SHA256"
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+SKIP_BOOT_ANIM=1
+EOF
+if run_installer install; then fail "non-IVF boot-anim file was accepted"; fi
+assert_file_state stock "$FIXTURE_COMMON"
+grep -q 'missing DKIF header' "$FIXTURE_LOG" || fail "non-IVF refusal was not diagnosed"
+pass "boot-anim/ rejects non-IVF files before mutating the CMU"
+
+make_fixture suite_camera_png_only
+mkdir -p "$FIXTURE_ROOT/jci/nativegui/images"
+printf '\211PNG\015\012\032\012only-png-safety-banner' > "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png"
+chmod 0644 "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png"
+ORIG_ONLY_PNG_SHA=$(sha256_file "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png")
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+REMOVE_CAMERA_WARNING=1
+EOF
+run_installer install || fail "camera PNG-only install failed: $(cat "$FIXTURE_LOG")"
+if grep -q 'camera_warning_missing' "$FIXTURE_LOG"; then fail "logged camera_warning_missing when SafetyText PNG was present"; fi
+NEW_ONLY_PNG_BYTES=$(wc -c < "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png" | tr -d '[:space:]')
+assert_eq "$NEW_ONLY_PNG_BYTES" 68 "camera SafetyText PNG not replaced with 68-byte transparent PNG"
+run_installer uninstall || fail "camera PNG-only uninstall failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/nativegui/images/SafetyText_US_English.png")" "$ORIG_ONLY_PNG_SHA" "camera PNG-only not restored verbatim"
+pass "REMOVE_CAMERA_WARNING=1 replaces nativegui SafetyText_*.png even without JS dict and restores verbatim"
+
+make_fixture suite_perf_framework_css_fallback
+mkdir -p "$FIXTURE_ROOT/jci/gui/framework/css"
+printf 'body { opacity: 1; }\n' > "$FIXTURE_ROOT/jci/gui/framework/css/framework.css"
+chmod 0644 "$FIXTURE_ROOT/jci/gui/framework/css/framework.css"
+ORIG_FW_CSS_SHA=$(sha256_file "$FIXTURE_ROOT/jci/gui/framework/css/framework.css")
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+DISABLE_UI_TRANSITIONS=1
+EOF
+run_installer install || fail "framework.css fallback install failed: $(cat "$FIXTURE_LOG")"
+grep -q 'TOUCHTUNE_NO_TRANSITIONS_START' "$FIXTURE_ROOT/jci/gui/framework/css/framework.css" || fail "framework.css fallback did not apply"
+run_installer uninstall || fail "framework.css fallback uninstall failed: $(cat "$FIXTURE_LOG")"
+assert_eq "$(sha256_file "$FIXTURE_ROOT/jci/gui/framework/css/framework.css")" "$ORIG_FW_CSS_SHA" "framework.css not restored verbatim"
+pass "DISABLE_UI_TRANSITIONS=1 falls back to framework.css and restores verbatim"
+
+make_fixture suite_perf_fail_soft_missing
+cat > "$FIXTURE_USB/touchtune.conf" <<'EOF'
+TOUCH_WHILE_MOVING=1
+DISABLE_UI_TRANSITIONS=1
+DISABLE_VERBOSE_LOGS=1
+EOF
+run_installer install || fail "perf tweaks fail-soft install failed: $(cat "$FIXTURE_LOG")"
+assert_file_state patched "$FIXTURE_COMMON"
+grep -q 'ui_transitions_missing' "$FIXTURE_LOG" || fail "missing CSS skip not logged"
+grep -q 'verbose_logs_missing' "$FIXTURE_LOG" || fail "missing logging skip not logged"
+pass "DISABLE_UI_TRANSITIONS and DISABLE_VERBOSE_LOGS fail soft cleanly when target files are absent"
+
 echo "1..$TEST_COUNT"

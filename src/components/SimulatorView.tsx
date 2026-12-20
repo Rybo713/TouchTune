@@ -202,9 +202,11 @@ export function SimulatorView() {
                 {result ? outcomeLabel(result.outcome).text : 'Ready — select an action on the dialog'}
               </span>
               <span className="font-mono tabular-nums text-slate-400">
-                {result
-                  ? `exit=${result.exitCode} · openssl=${result.opensslSpawns} calls`
-                  : '800×480 simulated CMU'}
+                {activeSnapshot.cssTransitionsDisabled
+                  ? `CSS 0ms · logs error-only · ${activeSnapshot.servicesDisabled.length} services off`
+                  : result
+                    ? `exit=${result.exitCode} · openssl=${result.opensslSpawns} calls`
+                    : '800×480 simulated CMU'}
               </span>
             </div>
           </div>
@@ -369,6 +371,33 @@ export function SimulatorView() {
             </label>
 
             <label className="block space-y-1 text-xs">
+              <span className="text-slate-600 font-medium">touchtune.conf Suite Profile</span>
+              <select
+                value={config.suiteConf}
+                onChange={(e) =>
+                  reset({ ...config, suiteConf: e.target.value as SimConfig['suiteConf'] })
+                }
+                className="w-full px-2.5 py-2 border border-slate-300 rounded-md bg-white text-slate-900 font-mono"
+              >
+                <option value="none">Absent (core TouchTune only)</option>
+                <option value="recommended">Recommended (9 services, CSS 0ms, quiet logs, cam)</option>
+                <option value="ghost-conflict">Conflict (GHOST_TOUCH_LOCK + TOUCH_WHILE_MOVING)</option>
+              </select>
+            </label>
+
+            <label className="block space-y-1 text-xs">
+              <span className="text-slate-600 font-medium">sm_WCP.conf (Wireless CarPlay)</span>
+              <select
+                value={config.smWcpPresent ? 'yes' : 'no'}
+                onChange={(e) => reset({ ...config, smWcpPresent: e.target.value === 'yes' })}
+                className="w-full px-2.5 py-2 border border-slate-300 rounded-md bg-white text-slate-900 font-mono"
+              >
+                <option value="no">Absent (wired / sm.conf only)</option>
+                <option value="yes">Present (prune sm_WCP.conf too)</option>
+              </select>
+            </label>
+
+            <label className="block space-y-1 text-xs">
               <span className="text-slate-600 font-medium">Fault Injection</span>
               <select
                 value={config.fault}
@@ -459,6 +488,56 @@ export function SimulatorView() {
                   <td className="px-5 py-2.5 text-slate-500">sm.conf LD_PRELOAD</td>
                   <td className="px-5 py-2.5 text-right font-mono text-slate-900">
                     {activeSnapshot.smConfHasPreload ? 'jciAAPA enabled' : 'stock'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">sm_WCP.conf</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900">
+                    {!activeSnapshot.smWcpPresent
+                      ? 'absent'
+                      : activeSnapshot.smWcpPatched
+                        ? 'pruned (9 services)'
+                        : 'stock (present)'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">Unused services off</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900 tabular-nums">
+                    {activeSnapshot.servicesDisabled.length > 0
+                      ? `${activeSnapshot.servicesDisabled.length} / 9 (incl. Traffic, Weather)`
+                      : '0 / 9'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">CSS menu transitions</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900">
+                    {activeSnapshot.cssTransitionsDisabled ? '0ms (instant)' : 'stock'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">Runtime logging</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900">
+                    {activeSnapshot.verboseLogsDisabled ? 'error-only (quiet)' : 'stock (verbose)'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">Backup cam alert</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900">
+                    {activeSnapshot.cameraAlertRemoved ? 'removed (1×1 PNG + JS)' : 'stock'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">Startup disclaimer</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900 tabular-nums">
+                    {activeSnapshot.disclaimerMs} ms
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-5 py-2.5 text-slate-500">Suite tweaks applied</td>
+                  <td className="px-5 py-2.5 text-right font-mono text-slate-900 tabular-nums">
+                    {activeSnapshot.suiteAppliedCount > 0
+                      ? `${activeSnapshot.suiteAppliedCount} modules`
+                      : 'none'}
                   </td>
                 </tr>
               </tbody>
